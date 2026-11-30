@@ -26,7 +26,10 @@ e não deixa criar projeto antes das duas existirem). Todo projeto inclui as dua
   mesmo centavo. Nunca some floats de reais.
 - "Hoje" sempre por `todayISO()` (fuso do aparelho — o casal viaja; um fuso fixo erra o dia no
   exterior), nunca `toISOString()` (UTC). Os testes fixam `TZ=America/Sao_Paulo`.
-- Rotas por hash (`#/p/:id`) para funcionar em hospedagem estática sem rewrite.
+- Rotas por hash (`#/p/:id`) para funcionar em hospedagem estática sem rewrite. Navegue só por
+  `go()`/`back()` (`src/hooks/useRoute.ts`): `go` grava a profundidade em `history.state` e `back`
+  só usa `history.back()` se ela for > 0. Nunca decida por `history.length` (conta entradas "para
+  frente" e de fora do app — era o bug da seta ← que não fazia nada).
 - Consultas que podem passar de 1000 linhas usam `fetchAll` (teto do PostgREST).
 
 ## Publicação e sessões em paralelo
@@ -45,6 +48,10 @@ e não deixa criar projeto antes das duas existirem). Todo projeto inclui as dua
 - O proxy da sessão bloqueia `*.github.io`: para ver a tela, faça build local com
   `VITE_SUPABASE_URL=http://supa.test` e rode o Chromium do container (Playwright) interceptando
   `http://supa.test/**` com dados falsos e uma sessão `sb-supa-auth-token` no localStorage.
+  Detalhes do mock: responder `vnd.pgrst.object` (`.single()`) com objeto, não array; aplicar os
+  filtros `eq`/`gte`/`lte`/`is` da URL; para testar escrita (listas), guardar estado e tratar
+  POST/PATCH/DELETE (PK repetida → 409 `23505` `<tabela>_pkey`); `route.abort()` simula sem rede.
+  Contexto novo do Chromium não tem `gc:ultimoLugar`, então `#/` mostra a tela inicial.
 
 ## Dados
 
@@ -94,7 +101,9 @@ e não deixa criar projeto antes das duas existirem). Todo projeto inclui as dua
   desmarcar volta à posição antiga. "Limpar concluídos" apaga.
 - Sinal ruim é requisito: toda mudança passa por `src/lib/listQueue.ts` (fila no `localStorage`,
   operações idempotentes com id gerado no celular) e aparece na hora via `applyOps`. Tempo real:
-  exclusões escutadas sem filtro (o filtro não entrega DELETE).
+  exclusões escutadas sem filtro (o filtro não entrega DELETE). Aviso de sincronização é uma
+  etiqueta flutuante (não empurra a lista) e "Sincronizando…" só aparece se passar de 1 s;
+  "Sem conexão" aparece na hora. Aviso com "Desfazer": `toast.ok(msg, { label, run })`.
 - Ideias aprovadas para uma v2 (não implementar sem o dono pedir):
   - A. Responsável por item (chip Gu/Su, um toque alterna) — para tarefas.
   - B. Sugestões ao digitar com itens já concluídos daquela lista.
@@ -123,6 +132,23 @@ e não deixa criar projeto antes das duas existirem). Todo projeto inclui as dua
 - Responde em pt-BR, direto; manda vários ajustes por mensagem. "Merge" = pode fazer o merge (e,
   se o PR tiver migration, aplicar antes — já confirmou isso). Antes de `create or replace` de
   função em produção, compare o corpo atual (`md5(prosrc)`) com o do repositório.
-- Mudança visual: mande prévia (screenshot com dados falsos) junto do PR; para ícone/nome ele
-  pede opções antes de implementar.
+- Mudança visual: mande prévia (screenshot) junto do PR; para ícone/nome ele pede opções antes de
+  implementar. Ele PREFERE prévia com os dados reais: com o conector do Supabase, leia só com
+  `select` (nada de escrita), salve no scratchpad e sirva pelo mock — nunca no repositório.
+- Funcionalidade nova grande: ele pede o plano + sugestões numeradas para aprovar antes de codar
+  (foi assim com as listas). Discorde no plano se algo não fizer sentido para o tipo de projeto
+  (ex.: "média mensal" não serve para viagem → gasto por dia).
+- Security Advisor do Supabase: os avisos "SECURITY DEFINER executável por authenticated" em
+  `is_project_member`, `is_app_user` e `create_project` são esperados (o RLS/app precisa deles);
+  "Leaked password protection" é configuração do painel, decisão do dono.
+
+## Observações sobre os dados (sugeridas ao dono, sem decisão ainda)
+
+- "Compras" (não recorrente) concentra ~1/3 do gasto da casa; o detalhe por categoria na Evolução
+  fica pobre enquanto ela não for dividida (móveis, eletro, reforma…). Ofereci sugerir a divisão
+  pelas descrições.
+- A categoria "Casa" mudou de patamar em jul/2026 (aluguel ~R$ 6,2 mil → ~R$ 2,6 mil); a média de
+  12 meses vai mostrar "▼ ~50%" até o período antigo sair da janela. Ofereci trocar por média de
+  6 meses se incomodar.
+- Havia uma despesa com data futura (2026-12-10) no "Nuestra casita" — pode ser engano de data.
 
